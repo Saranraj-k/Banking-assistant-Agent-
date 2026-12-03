@@ -28,6 +28,10 @@ This repository is a reference implementation of a conversational banking assist
 
 The sample demonstrates agent handoffs, streamed responses, invoice extraction, and user approval before a payment tool runs. It is intended for learning and prototyping—not as a real banking application or financial advice. The domain services contain synthetic sample data and do not connect to a bank or payment network.
 
+### Banking application dashboard
+
+![Home Banking Assistant dashboard showing the banking overview and chat assistant](./docs/assets/home-banking-dashboard.png)
+
 ## What you can do
 
 - Ask about sample account balances, cards, payment methods, and beneficiaries.
