@@ -7,257 +7,278 @@ languages:
 - typescript
 - html
 products:
-- ai-services 
 - azure
 - azure-openai
-- active-directory
-- azure-cognitive-search
 - azure-container-apps
-- azure-sdks
-- github
 - document-intelligence
 - azure-monitor
-- azure-pipelines
-urlFragment: agent-openai-python-banking-assistant
-name: Multi Agents Banking Assistant with Python and Microsoft Agent Framework
-description: A Python sample app emulating a personal banking AI-powered assistant to inquire about account balances, review recent transactions, or initiate payments
+name: Multi-Agent Banking Assistant
+description: A sample conversational banking assistant built with Microsoft Agent Framework, MCP, and Azure.
 ---
-<!-- YAML front-matter schema: https://review.learn.microsoft.com/en-us/help/contribute/samples/process/onboarding?branch=main#supported-metadata-fields-for-readmemd -->
-<!-- prettier-ignore -->
-<div align="center">
-
-![](./docs/assets/robot-agents-small.png)
-</div>
-
-# Multi Agent Banking Assistant
-A banking personal assistant designed to revolutionize the way users interact with their bank account information, transaction history, and payment functionalities. Utilizing the power of generative AI within a multi-agent architecture, this assistant aims to provide a seamless, conversational interface through which users can effortlessly access and manage their financial data.
-
-Even if specific to banking scenarios, this sample can be used for other business use cases as technical reference architecture concerning customer support chatbots or virtual assistants using Microsoft Agent Framework to implement supervisor based orchestration for multiple domains agents that need to integrate with business domains API through MCP. AI-powered assistants in other domains by adapting the agents tools and backend services to your specific business needs.
 
 <div align="center">
-  
-[**BUSINESS SCENARIO**](#business-scenario)  \| [**SOLUTION OVERVIEW**](#solution-overview)  \| [**QUICK DEPLOY**](#quick-deploy)  \| [**SUPPORTING DOCUMENTATION**](#supporting-documentation)
+
+![Banking assistant agents](./docs/assets/robot-agents-small.png)
 
 </div>
-<br/>
 
- **Note:** With any AI solutions you create using these templates, you are responsible for assessing all associated risks and for complying with all applicable laws and safety standards. Learn more in the transparency documents for [Agent Service](https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/agents/transparency-note) and [Agent Framework](https://github.com/microsoft/agent-framework/blob/main/TRANSPARENCY_FAQ.md).
-<br/>
+# Multi-Agent Banking Assistant
 
-<h2><img src="./docs/assets/business-scenario.png" width="48" />
-Business scenario
-</h2>
+This repository is a reference implementation of a conversational banking assistant. A React banking experience sends chat requests to a Python API. A supervisor agent routes each request to an account, transaction-history, or payment agent; those agents call domain services through the Model Context Protocol (MCP).
 
-<div align="center">  
-<img src="./docs/assets/banking-web.gif" alt="Banking Web Demo">
-</div>
-<br/>
+The sample demonstrates agent handoffs, streamed responses, invoice extraction, and user approval before a payment tool runs. It is intended for learning and prototyping—not as a real banking application or financial advice. The domain services contain synthetic sample data and do not connect to a bank or payment network.
 
-Revolutionize the way users interact with their bank account information, transaction history, and payment functionalities. 
-Instead of navigating through traditional web interfaces and menus, users can simply converse with the AI-powered assistant to inquire about their account balances, credit cards, review recent transactions, or initiate payments. This approach not only enhances user experience by making financial management more intuitive and accessible but also leverages the existing workload data and APIs to ensure a reliable and secure service.
+## What you can do
 
-Invoices samples are included in the data folder to make it easy to explore payments feature. The payment agent equipped with OCR tools ( Azure Document Intelligence) will lead the conversation with the user to extract the invoice data and initiate the payment process. Other account fake data as transactions, payment methods and account balance are also available to be queried by the user. All data and services are exposed as external REST APIs and MCP tools consumed by the agents to provide the user with the requested information.
+- Ask about sample account balances, cards, payment methods, and beneficiaries.
+- Search sample transaction history by recipient or ask about recent activity.
+- Upload an invoice or bill image and have Azure Document Intelligence extract fields such as the vendor, invoice number, date, and total.
+- Review the extracted payment details and approve or reject the payment tool request in the chat.
+- Observe agent handoffs and progress in the streaming chat interface.
 
-### Key Features
-<details open>
-  <summary>Click to learn more about the key features this solution enables</summary>
- 
- - **Add agentic conversational experience to your existing website** <br/>
-Chat component is implemented as reusable [React](https://react.fluentui.dev/?path=/docs/concepts-introduction--docs) widget with support for images upload.Supported images are invoices, receipts, bills jpeg/png files you want your virtual banking assistant to pay on your behalf.
-- **Image data extraction** <br/> 
-Images scanning and data extraction with Azure Document Intelligence using [prebuilt-invoice](https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/concept-invoice?view=doc-intel-4.0.0) model. 
- - **Multi-agent supervisor architecture** <br/>
- Use agents-as-tools or hand-off orchestration to implement supervisor agent to understand user intents and delegate tasks to specific domain agents. Agents are using **gpt-4.1** on [Azure AI Foundry](https://azure.microsoft.com/en-us/products/ai-foundry)
- - **Reusing existing business APIs as MCP tools** <br/>
- Business service logic is exposed to agents through MCP using [fastmcp](https://gofastmcp.com/getting-started/welcome) 
- - **Microsoft Agent Framework First** <br/>
- Use [MAF](https://learn.microsoft.com/en-us/agent-framework/overview/agent-framework-overview) chat agents to flexibly support AzureOpenAI or Foundry Agent Service based agents
- - **Human-In-The-Loop (HITL) patterns** <br/>
- Rich human-in-the-loop experience supporting agents progress notification and tool approval using [Open AI chatkit protocol](https://platform.openai.com/docs/guides/chatkit).
-- **Co-located agents architecture on scalable Azure Container Apps** <br/>
-Add an agentic app side-by-side to your existing business microservices hosted on [Azure Container Apps](https://azure.microsoft.com/en-us/products/container-apps).
-- **Automated IaC and App build & Deployment**
-Automated Azure resources creation and solution deployment leveraging [Azure Developer CLI](https://learn.microsoft.com/en-us/azure/developer/azure-developer-cli/).
+The sample account service includes users such as `bob.user@contoso.com` (account `1010`), `alice.user@contoso.com` (account `1000`), and `charlie.user@contoso.com` (account `1020`). Data and available operations are illustrative and can change with the sample implementation.
 
-</details>
-<br/>
+## How the application works
 
-<h2><img src="./docs/assets/solution-overview.png" width="48" />
-Solution overview
-</h2>
+```mermaid
+flowchart LR
+    U[User] --> WEB[React banking-web]
+    WEB -->|ChatKit requests and SSE stream| API[FastAPI agent backend]
+    API --> SUP[Supervisor / triage agent]
+    SUP --> ACC[Account agent]
+    SUP --> TX[Transaction agent]
+    SUP --> PAY[Payment agent]
+    ACC -->|MCP over HTTP| ACCT[Account service]
+    TX -->|MCP over HTTP| ACCT
+    TX -->|MCP over HTTP| TRANS[Transaction service]
+    PAY -->|MCP over HTTP| ACCT
+    PAY -->|MCP over HTTP| TRANS
+    PAY -->|MCP over HTTP, after approval| PAYAPI[Payment service]
+    PAY -->|Invoice extraction| DI[Azure Document Intelligence]
+    API -->|Thread, item, attachment metadata| COSMOS[Azure Cosmos DB for NoSQL]
+    API -->|Invoice file bytes| BLOB[Azure Blob Storage]
+    API --> MON[Azure Monitor / Application Insights]
+```
 
-### Solution architecture
-|![image](docs/assets/HLA-Agent-Framework.png)|
-|---|
+### Request and payment flows
 
-The home banking assistant is designed as conversational multi-agent system with each agent specializing in a specific functional domain (e.g., account management, transaction history, payments).Business services logic is exposed to agents through MCP endpoint running on domain driven microservice.
-Agents-to-Chat communication protocol is based on [OpenAI Chatkit protocol]((https://github.com/openai/chatkit-js)) handling SSE streams from a unified POST endpoint; It extends original ChatKit Microsoft agent-framework implementation in order support client-managed widgets and multi-agent workflows.
+1. The banking web app sends a ChatKit request to the backend's `/chatkit` endpoint.
+2. The backend translates the chat request into Microsoft Agent Framework messages. A supervisor agent classifies the request and hands it to the relevant specialist.
+3. The specialist calls one or more domain tools exposed by the account, transaction, or payment service using MCP over HTTP. The services return sample business data; the agent turns it into a conversational answer.
+4. The backend maps agent events to ChatKit events and streams them to the browser as Server-Sent Events (SSE). The UI renders message updates, agent progress, and interactive widgets.
+5. For a bill, the browser first creates attachment metadata and then uploads the file bytes. The backend stores the file in Blob Storage. The payment agent can call the invoice scanner, which reads the file and uses the `prebuilt-invoice` model in Azure Document Intelligence to extract invoice fields.
+6. The payment agent asks the user to confirm the extracted information. The `processPayment` tool is configured to require approval; the payment agent proceeds only after the user responds through the approval widget. The demo payment service then records the operation against its sample service data.
 
-### Additional resources
+ChatKit threads, items, and attachment metadata use Cosmos DB when it is configured. Local development and tests can fall back to SQLite. Workflow checkpoints used by the handoff orchestrator are held in process memory, so they are not durable across backend restarts or shared across replicas.
 
-- [Skilling-Presentation](./docs/Home%20Banking%20Assistant.pdf)
-- [Technical Architecture](./docs/technical-architecture.md)
-- [Chat-to-Agent Conversational protocol implementation](./docs/chat-server-protocol.md)
-- For Semantic Kernel version check this [branch](https://github.com/Azure-Samples/agent-openai-python-banking-assistant/tree/semantic-kernel)
+## System design
 
+### Agent orchestration
 
-<br /><br />
-<h2><img src="./docs/assets/quick-deploy.png" width="48" />
-Quick Deploy 
-</h2>
+The backend is a FastAPI service using Microsoft Agent Framework. The handoff workflow starts with a triage agent:
 
-| [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Azure-Samples/agent-openai-python-banking-assistant) | [![Open in Dev Containers](https://img.shields.io/static/v1?style=for-the-badge&label=Dev%20Containers&message=Open&color=blue&logo=visualstudiocode)](https://vscode.dev/redirect?url=vscode://ms-vscode-remote.remote-containers/cloneInVolume?url=https://github.com/Azure-Samples/agent-openai-python-banking-assistant)  | 
+- **Account agent** handles account details, balances, cards, payment methods, and beneficiaries.
+- **Transaction-history agent** retrieves recent transactions and searches by recipient.
+- **Payment agent** handles bill payment conversations, invokes invoice scanning when a document is attached, and requests approval before calling the payment tool.
+- **Triage agent** routes supported requests to a specialist and responds to requests outside the sample's banking scope.
+
+Agents connect to domain tools through MCP Streamable HTTP clients. The workflow can hand a specialist response back to triage when further routing is needed. The backend supports `azure_chat` and `foundry_v2` agent client configurations; `infra/main.parameters.json` currently selects `azure_chat`. The model deployment and agent type are configurable.
+
+### Frontend and chat protocol
+
+The deployed frontend is `app/frontend/banking-web`: a React 18, TypeScript, and Vite single-page application styled with Tailwind CSS, shadcn/ui, and Radix UI. Its reusable chat UI implements the ChatKit protocol, including thread management, attachments, SSE streaming, progress events, and human approval widgets.
+
+`app/frontend/simple-chat` is an alternative frontend for the custom chat endpoint. It is commented out in the current `azure.yaml` configuration; changing frontends requires selecting the matching backend entry point in `app/backend/Dockerfile` as well.
+
+## Services and Azure resources
+
+### Application services
+
+| Service | Implementation | Responsibility |
+|---|---|---|
+| Web frontend | React/TypeScript, served by Nginx | Banking UI and streaming chat client |
+| Agent backend | Python, FastAPI, Microsoft Agent Framework | ChatKit endpoint, handoff orchestration, invoice scanning integration, and Azure service access |
+| Account API | Python, FastAPI, FastMCP | Sample account, card, payment-method, and beneficiary operations |
+| Transaction API | Python, FastAPI, FastMCP | Sample transaction search and history |
+| Payment API | Python, FastMCP | Sample payment operation; called by the payment agent after approval |
+
+`azure.yaml` configures these five Python/web services as Azure Container Apps. Java versions of the business services are also present under `app/business-api/java`, but the current `azd` service configuration deploys the Python versions.
+
+### Azure resources provisioned by Bicep
+
+| Azure service | How this sample uses it |
 |---|---|
- 
-<br/>
+| **Azure Container Apps** | Runs the web app, agent backend, and three business APIs in a shared Container Apps environment. |
+| **Azure Container Registry (ACR)** | Stores the container images deployed to Container Apps. |
+| **Azure AI Foundry** | Hosts the project and configured chat model deployment used by the agents. The current parameter file selects the `gpt-5.2` deployment; model availability, version, region, and quota depend on the target subscription. |
+| **Azure Document Intelligence** | Uses the invoice prebuilt model to extract structured invoice fields from uploaded files. |
+| **Azure Blob Storage** | Stores uploaded invoice/receipt bytes in the private `content` container. Public blob access is disabled in the Bicep configuration. |
+| **Azure Cosmos DB for NoSQL** | Stores ChatKit threads, items, and attachment metadata in the `chatkit` database. The containers are partitioned by `/user_id`; local/key-based authentication is disabled in the provisioned account. |
+| **Azure Monitor, Application Insights, and Log Analytics** | Collects application telemetry and logs. OpenTelemetry instrumentation is enabled in the backend when configured. |
+| **Managed identities and Azure RBAC** | Give deployed services identity-based access to the Azure resources they need, avoiding service credentials in application configuration. |
 
-### Prerequisites
+The actual resources and settings are defined in `infra/main.bicep`, its Bicep modules, and `infra/main.parameters.json`. Names, regions, model availability, quotas, and pricing are subscription- and region-dependent; review and adjust the parameters before deployment.
 
-* [Python >= 3.11](https://www.python.org/downloads/release/python-31113/)
-* [uv](https://github.com/astral-sh/uv)
-* [Azure Developer CLI](https://aka.ms/azure-dev/install)
-* [Node.js](https://nodejs.org/en/download/)
-* [Git](https://git-scm.com/downloads)
-* [Powershell 7+ (pwsh)](https://github.com/powershell/powershell) - For Windows users only.
-  * **Important**: Ensure you can run `pwsh.exe` from a PowerShell command. If this fails, you likely need to upgrade PowerShell.
+## Technology and implementation techniques
 
+- **Python 3.11+**, FastAPI, Uvicorn, Pydantic, and `uv` for the backend and business APIs.
+- **Microsoft Agent Framework** for agent creation, MCP tool use, handoff orchestration, streaming events, and approval requests.
+- **FastMCP** for exposing business services as MCP tools over HTTP.
+- **OpenAI ChatKit protocol** for chat requests, attachment operations, structured events, and SSE streaming.
+- **React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, and Radix UI** for the banking web experience.
+- **Azure Identity** for local Azure CLI authentication and deployed managed identity authentication.
+- **Azure SDKs** for Blob Storage, Cosmos DB, Document Intelligence, and Azure AI integration.
+- **Dependency Injector** for backend service wiring and shared clients.
+- **Bicep** for infrastructure as code; **Azure Developer CLI (`azd`)** for provisioning and deployment; **Docker** for container packaging and remote image builds.
+- **GitHub Actions** for change-filtered container build/deploy workflows and optional `azd` provisioning via GitHub's Azure federated credentials.
 
-> [!WARNING]
-> Your Azure Account must have `Microsoft.Authorization/roleAssignments/write` permissions, such as [User Access Administrator](https://learn.microsoft.com/azure/role-based-access-control/built-in-roles#user-access-administrator) or [Owner](https://learn.microsoft.com/azure/role-based-access-control/built-in-roles#owner).  
+## Try the application
 
+### Deploy to Azure
 
-You can clone this repo and change directory to the root of the repo. Or you can run `azd init -t Azure-Samples/agent-openai-python-banking-assistant`.
+#### Prerequisites
 
-Once you have the project available locally, run the following commands if you don't have any pre-existing Azure services and want to start from a fresh deployment.
+- An Azure subscription with quota for the selected resources and model in the chosen regions.
+- An account with permission to create resources and role assignments (for example, Owner or User Access Administrator).
+- Git, Azure Developer CLI (`azd`), Python 3.11+, `uv`, and Node.js for local development.
 
-1. Run 
+#### Provision and deploy
 
-    ```shell
-    azd auth login
-    ```
+From the repository root:
 
-2. Run 
+```bash
+azd auth login
+azd up
+```
 
-    ```shell
-    azd up
-    ```
-For more info about deployment click [here](./docs/deployment-guide.md)
+`azd up` prompts for an environment name and Azure location, then uses the `azure.yaml` service definitions and Bicep under `infra/` to provision the resources, build and publish the service images, and deploy the applications. When it finishes, open the web URL printed by `azd`.
 
-🛠️ **Need Help?** Check our [Troubleshooting Guide](./docs/troubleshooting.md) for solutions to common deployment issues.
-<br/><br/>
+To redeploy application code after changing a service, run `azd deploy`. If you change infrastructure or `azure.yaml`, run `azd up` to re-provision and deploy. To remove the Azure environment and its resources when finished, use `azd down` after reviewing the data-retention implications.
 
-### Prerequisites and costs
+The model, agent implementation, resource locations, and resource names can be adjusted in `infra/main.parameters.json` and the Bicep parameters. Check Azure model availability and quota before provisioning; the configured model may not be available in every region or subscription.
 
-Pricing varies per region and usage, so it isn't possible to predict exact costs for your usage.
-However, you can try the [Azure pricing calculator](https://azure.com/e/8ffbe5b1919c4c72aed89b022294df76) for the resources below.
+### Use the banking assistant
 
-- Azure Containers App: Consumption workload profile with 4 CPU core and 8 GB RAM. Pricing per vCPU and Memory. [Pricing](https://azure.microsoft.com/en-us/pricing/details/container-apps/)
-- Azure OpenAI: Standard tier, ChatGPT and Ada models. Pricing per 1K tokens used, and at least 1K tokens are used per question. [Pricing](https://azure.microsoft.com/en-us/pricing/details/cognitive-services/openai-service/)
-- Azure Document Intelligence: SO (Standard) tier using pre-built layout. [Pricing](https://azure.microsoft.com/pricing/details/form-recognizer/)
+Open the deployed web app and ask a question in the chat, for example:
 
-- Azure Blob Storage: Standard tier with ZRS (Zone-redundant storage). Pricing per storage and read operations. [Pricing](https://azure.microsoft.com/pricing/details/storage/blobs/)
-- Azure Monitor: Pay-as-you-go tier. Costs based on data ingested. [Pricing](https://azure.microsoft.com/pricing/details/monitor/)
+- “What is Bob's account balance?”
+- “Show my recent transactions.”
+- “When was the last time I paid Contoso?”
+- “Can you help me pay this bill?”
 
-The first 180,000 vCPU-seconds, 360,000 GiB-seconds, and 2 million requests each month are free for ACA. To reduce costs, you can switch to free SKUs Document Intelligence by changing the parameters file under the `infra` folder. There are some limits to consider; for example, the free resource only analyzes the first 2 pages of each document. 
+For a bill-payment demonstration:
 
-⚠️ To avoid unnecessary costs, remember to take down your app if it's no longer in use,
-either by deleting the resource group in the Portal or running `azd down`.
+1. Start a payment conversation and attach a supported invoice or bill image.
+2. Review the invoice details extracted by Document Intelligence and confirm or correct them in the conversation.
+3. Select the payment method and review the proposed payment.
+4. Approve or reject the payment request in the approval widget.
 
-<h2><img src="./docs/assets/supporting-documentation.png" width="48" />
-Supporting documentation
-</h2>
+The sample's data and payment implementation are demonstrations only. A successful sample tool response does not represent a transfer of real funds.
 
+### Run the services locally
 
-### Restrict access to public webapp
+Local development requires an Azure AI endpoint/model and Azure CLI authentication for any Azure services you enable. From `app/backend`, copy `.env.dev.example` to `.env.dev`, then set the required Azure model endpoint/deployment and service settings. The backend uses Azure CLI credentials when `PROFILE=dev`; run `az login` first. Configure the three MCP service base URLs to match the local services (the backend adds the `/mcp` path).
 
-By default, the web app on ACA will have no authentication or access restrictions enabled, meaning anyone with routable network access to the web app can chat with your personal assistant.You can require authentication to your Microsoft Entra by following the [Add app authentication](https://learn.microsoft.com/en-us/azure/container-apps/authentication) tutorial and set it up against the deployed web app.
+Run each command in its own terminal:
 
+```bash
+# Terminal 1: account MCP/API
+cd app/business-api/python/account
+uv sync
+PROFILE=dev uv run python main.py
+```
 
-To then limit access to a specific set of users or groups, you can follow the steps from [Restrict your Microsoft Entra app to a set of users](https://learn.microsoft.com/entra/identity-platform/howto-restrict-your-app-to-a-set-of-users) by changing "Assignment Required?" option under the Enterprise Application, and then assigning users/groups access.  Users not granted explicit access will receive the error message -AADSTS50105: Your administrator has configured the application <app_name> to block users 
+```bash
+# Terminal 2: transaction MCP/API
+cd app/business-api/python/transaction
+uv sync
+PROFILE=dev uv run python main.py
+```
 
-### Security guidelines
+```bash
+# Terminal 3: payment MCP service
+cd app/business-api/python/payment
+uv sync
+PROFILE=dev uv run python main.py
+```
 
-> [!IMPORTANT]
-> **This sample is a proof-of-concept and does not implement app authentication or authorization**. 
+The local business services listen on ports `8070`, `8071`, and `8072`, respectively. In a separate terminal, run the backend on port `8080` (the Vite development proxy's default):
 
+```bash
+cd app/backend
+uv sync --extra dev
+PROFILE=dev uv run uvicorn app.main_chatkit_server:app --reload --host 0.0.0.0 --port 8080
+```
 
-The sample does not cover the following aspects, essential to the security of the solution:
+Then start the banking frontend:
 
-- **No isolation of user conversations**: After app deployment on Azure, the platform does not isolate conversations or other persisted state by end user.
-- **No authentication or authorization of end users**: Access to webapp is granted via role assignment in the subscription ( see [Restrict Acccess to public webapp](#restrict-access-to-public-webapp)). The aspect of end user authentication/authorization must be addressed as a separate app concern;
+```bash
+cd app/frontend/banking-web
+npm ci
+npm run dev
+```
 
+Open the Vite URL shown in the terminal (normally `http://localhost:5170`). The Vite configuration proxies chat and account/transaction API requests to the local services. For the chat flow, configure the local Azure model deployment and Azure services used by the backend; Cosmos DB can be omitted to use the local SQLite metadata store, but invoice storage and scanning require Blob Storage and Document Intelligence.
 
-When deploying to production with real customer data, consider implementing:
+## Configuration and testing
 
-- **End-user authentication and authorization integrated with your identity provider**
-- **Conversation and data isolation per user and per account**
-- **Audit logging of all access and operations**
-- **Compliance with applicable regulations (PCI-DSS, GDPR, local banking regulations)**
+- `PROFILE=dev` loads development environment files; Azure credentials are obtained from the Azure CLI. Do not commit `.env` files or credentials.
+- `AGENTS_TYPE` selects `azure_chat` or `foundry_v2`. The current infrastructure parameter file selects `azure_chat`.
+- `ACCOUNT_MCP_URL`, `TRANSACTION_MCP_URL`, and `PAYMENT_MCP_URL` configure the banking service endpoints.
+- `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_CHAT_DEPLOYMENT_NAME` configure the Azure chat client. Foundry-based agents use `AZURE_AI_PROJECT_ENDPOINT` and `AZURE_AI_MODEL_DEPLOYMENT_NAME`.
+- `AZURE_DOCUMENT_INTELLIGENCE_SERVICE`, `AZURE_STORAGE_ACCOUNT`, `AZURE_STORAGE_CONTAINER`, `AZURE_COSMOSDB_ENDPOINT`, and `AZURE_COSMOSDB_DATABASE` configure the connected Azure services.
+- `APPLICATIONINSIGHTS_CONNECTION_STRING` enables Azure Monitor export. Without it, backend telemetry export is disabled.
 
-### Resources
+Backend tests can be run with:
 
-Here are some resources to learn more about multi-agent architectures and technologies used in this sample:
+```bash
+cd app/backend
+uv sync --extra dev
+uv run pytest
+```
 
-- [Microsoft Agent Framework](https://github.com/microsoft/agent-framework)
-- [AI agents For Beginners](https://github.com/microsoft/ai-agents-for-beginners)
+The ChatKit integration tests start mock MCP services, but call the configured Azure model. They require a valid Azure model endpoint and deployment in the development environment; without one, those tests are skipped.
+
+## Repository map
+
+| Path | Contents |
+|---|---|
+| `app/backend/` | FastAPI chat server, agent implementations, Azure integrations, and tests |
+| `app/business-api/python/` | Active sample account, payment, and transaction MCP/API services |
+| `app/business-api/java/` | Alternative Java business-service implementations |
+| `app/frontend/banking-web/` | Primary React banking experience and ChatKit client |
+| `app/frontend/simple-chat/` | Alternative lightweight chat frontend |
+| `infra/` | Bicep templates for Azure resources and service deployments |
+| `data/` | Sample invoices, receipts, and demo assets |
+| `docs/` | Protocol, architecture, deployment, and troubleshooting documentation |
+| `.github/workflows/` | GitHub Actions validation, container build, and deployment workflows |
+
+## Security, privacy, and production limitations
+
+This is a proof of concept and is **not production-ready for real customer or financial data**:
+
+- End-user authentication and authorization are not implemented. The web app is not protected by an application login by default.
+- The backend uses a fixed mock user profile (`bob-user-123`) rather than authenticated identity claims. Cosmos DB's `/user_id` partitioning is not a substitute for real user authentication or tenant isolation in this configuration.
+- Account, transaction, and payment services use demonstration data and in-memory service state. They are not connected to a bank or payment network.
+- Workflow checkpoints are held in backend process memory, so they are not durable across restarts or coordinated across replicas.
+- A payment approval widget demonstrates a human-in-the-loop pattern; it is not a complete banking authorization, fraud-prevention, or audit control.
+
+Before adapting this sample for production, implement and test identity integration, authorization at every data and tool boundary, per-user data isolation, durable workflow state, audit trails, appropriate network and data protections, and applicable financial/privacy compliance controls. Do not expose the unprotected demo to the public internet with real customer data.
+
+## Further reading
+
+- [Technical architecture](./docs/technical-architecture.md)
+- [Chat server protocol](./docs/chat-server-protocol.md)
+- [Deployment guide](./docs/deployment-guide.md)
+- [Client-managed widgets](./docs/client-managed-widgets.md)
+- [Server-managed widgets](./docs/server-managed-widgets.md)
+- [Troubleshooting](./docs/troubleshooting.md)
+- [FAQ](./docs/faq.md)
+- [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/overview/agent-framework-overview)
 - [Azure AI Foundry](https://learn.microsoft.com/en-us/azure/ai-foundry/what-is-azure-ai-foundry)
-- [Develop AI apps using Azure services](https://aka.ms/azai)
-- [Building Effective Agents - Anthropic](https://www.anthropic.com/engineering/building-effective-agents)
-- [AI agent orchestration patterns](https://learn.microsoft.com/en-us/azure/architecture/ai-ml/guide/ai-agent-design-patterns)
 
+## Responsible AI and disclaimers
 
-You can also find [more Microsoft Foundry agents samples here](https://aka.ms/aiapps)
+This sample is provided “as is” under the MIT license. Evaluate the safety, security, and legal requirements of any solution you build from it. AI output can be incomplete or incorrect; users must verify financial details and payment actions. This software is not financial advice, is not designed for high-risk use, and should not be used as a substitute for a qualified financial professional.
 
-
-## Getting Help
-
-If you get stuck or have any questions about building AI apps, join:
-
-[![Azure AI Foundry Discord](https://img.shields.io/badge/Discord-Azure_AI_Foundry_Community_Discord-blue?style=for-the-badge&logo=discord&color=5865f2&logoColor=fff)](https://aka.ms/foundry/discord)
-
-If you have product feedback or errors while building visit:
-
-[![Azure AI Foundry Developer Forum](https://img.shields.io/badge/GitHub-Azure_AI_Foundry_Developer_Forum-blue?style=for-the-badge&logo=github&color=000000&logoColor=fff)](https://aka.ms/foundry/forum)
-
-## Troubleshooting
-
-If you have any issue when running or deploying this sample [open an issue](https://https://github.com/Azure-Samples/agent-openai-python-banking-assistant/issues) in this repository.
-
-## Contributing
-
-This project welcomes contributions and suggestions. Most contributions require you to agree to a
-Contributor License Agreement (CLA) declaring that you have the right to, and actually do, grant us
-the rights to use your contribution. For details, visit https://cla.opensource.microsoft.com.
-
-When you submit a pull request, a CLA bot will automatically determine whether you need to provide
-a CLA and decorate the PR appropriately (e.g., status check, comment). Simply follow the instructions
-provided by the bot. You will only need to do this once across all repos using our CLA.
-
-This project has adopted the [Microsoft Open Source Code of Conduct](https://opensource.microsoft.com/codeofconduct/).
-For more information see the [Code of Conduct FAQ](https://opensource.microsoft.com/codeofconduct/faq/) or
-contact [opencode@microsoft.com](mailto:opencode@microsoft.com) with any additional questions or comments.
-
-## Trademarks
-
-This project may contain trademarks or logos for projects, products, or services. Authorized use of Microsoft
-trademarks or logos is subject to and must follow
-[Microsoft's Trademark & Brand Guidelines](https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general).
-Use of Microsoft trademarks or logos in modified versions of this project must not cause confusion or imply Microsoft sponsorship.
-Any use of third-party trademarks or logos are subject to those third-party's policies.
-
-## Responsible AI Transparency
-
-This AI multi-agent Banking Assistant template is provided ‘as-is’ and ‘without warranty’ under the MIT license. Any AI solutions developed or deployed using these types of agentic templates require that you and your organization carefully evaluate all relevant requirements and risks, and ensure compliance with applicable laws, guidelines, and safety standards. Caution is strongly advised when utilizing this template—particularly in [sensitive domains](https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/agents/transparency-note?view=foundry-classic#disclaimer-about-agents-in-sensitive-domains)—to develop autonomous agentic AI actions that may be irreversible. For further details, please consult the transparency documents for [Agent Service](https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/agents/transparency-note?view=foundry-classic) and [Agent Framework](https://github.com/microsoft/agent-framework/blob/main/TRANSPARENCY_FAQ.md).”
-
-
-## Disclaimers
-
-To the extent that the Software includes components or code used in or derived from Microsoft products or services, including without limitation Microsoft Azure Services (collectively, “Microsoft Products and Services”), you must also comply with the Product Terms applicable to such Microsoft Products and Services. You acknowledge and agree that the license governing the Software does not grant you a license or other right to use Microsoft Products and Services. Nothing in the license or this ReadMe file will serve to supersede, amend, terminate or modify any terms in the Product Terms for any Microsoft Products and Services. 
-
-You must also comply with all domestic and international export laws and regulations that apply to the Software, which include restrictions on destinations, end users, and end use. For further information on export restrictions, visit https://aka.ms/exporting. 
-
-You acknowledge that the Software and Microsoft Products and Services (1) are not designed, intended or made available as a medical device(s), and (2) are not designed or intended to be a substitute for professional medical advice, diagnosis, treatment, or judgment and should not be used to replace or as a substitute for professional medical advice, diagnosis, treatment, or judgment. Customer is solely responsible for displaying and/or obtaining appropriate consents, warnings, disclaimers, and acknowledgements to end users of Customer’s implementation of the Online Services. 
-
-You acknowledge the Software is not subject to SOC 1 and SOC 2 compliance audits. No Microsoft technology, nor any of its component technologies, including the Software, is intended or made available as a substitute for the professional advice, opinion, or judgement of a certified financial services professional. Do not use the Software to replace, substitute, or provide professional financial advice or judgment.  
-
-BY ACCESSING OR USING THE SOFTWARE, YOU ACKNOWLEDGE THAT THE SOFTWARE IS NOT DESIGNED OR INTENDED TO SUPPORT ANY USE IN WHICH A SERVICE INTERRUPTION, DEFECT, ERROR, OR OTHER FAILURE OF THE SOFTWARE COULD RESULT IN THE DEATH OR SERIOUS BODILY INJURY OF ANY PERSON OR IN PHYSICAL OR ENVIRONMENTAL DAMAGE (COLLECTIVELY, “HIGH-RISK USE”), AND THAT YOU WILL ENSURE THAT, IN THE EVENT OF ANY INTERRUPTION, DEFECT, ERROR, OR OTHER FAILURE OF THE SOFTWARE, THE SAFETY OF PEOPLE, PROPERTY, AND THE ENVIRONMENT ARE NOT REDUCED BELOW A LEVEL THAT IS REASONABLY, APPROPRIATE, AND LEGAL, WHETHER IN GENERAL OR IN A SPECIFIC INDUSTRY. BY ACCESSING THE SOFTWARE, YOU FURTHER ACKNOWLEDGE THAT YOUR HIGH-RISK USE OF THE SOFTWARE IS AT YOUR OWN RISK.
+This project welcomes contributions. See [CONTRIBUTING.md](./CONTRIBUTING.md) and [SECURITY.md](./SECURITY.md) for contribution and security-reporting guidance.
